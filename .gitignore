@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+.ruff_cache/
+.ipynb_checkpoints/
+
+# New benchmark runs land in timestamped results/ folders. The two reference
+# runs that back SCALING-BENCHMARK-REPORT.md are force-added (see below); any
+# fresh local runs are ignored by default.
+results/*
+!results/20260814-150619_c36474f_92af725/
+!results/20260815-182126_c36474f_92af725/
+
+# Scratch
+*.tmp
+.DS_Store

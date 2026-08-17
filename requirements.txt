@@ -1,0 +1,14 @@
+# Pure-Python dependencies for the benchmark + PDF tooling.
+#
+# NOTE: gstools (with the MPS module) and gstools_core are assumed to be
+# ALREADY INSTALLED in the active environment (the Rust backend must be built
+# and importable as `gstools_core`). They are intentionally not pinned here.
+#
+#   python -c "import gstools, gstools_core"   # must succeed
+#
+numpy>=1.24
+matplotlib>=3.6
+
+# Only needed to (re)generate the PDF from the Markdown report (scripts/md2pdf.py):
+markdown>=3.5
+pygments>=2.16

@@ -1,0 +1,290 @@
+{
+  "bivariate": {
+    "best_total_speedup": 9.49121655508235,
+    "categorical": true,
+    "impl_speedup_py1_over_rust1": 1.511147038194242,
+    "label": "bivariate Strebelle TI250\u00b2 SG100\u00b2 nn30 scan0.5 thr0.01",
+    "node_count": 10000,
+    "parity": {
+      "class": "bitwise",
+      "note": "Python and Rust produce byte-identical fields.",
+      "per_seed": [
+        {
+          "bitwise": true,
+          "seed": 20260814
+        },
+        {
+          "bitwise": true,
+          "seed": 20261814
+        },
+        {
+          "bitwise": true,
+          "seed": 20262814
+        }
+      ]
+    },
+    "python_1thread_median_s": 79.29993333399761,
+    "python_baseline": "full",
+    "reproducibility": {
+      "note": "Same seed \u2192 identical Rust field across all thread counts.",
+      "rust_thread_count_exact": true
+    },
+    "rust_1thread_median_s": 52.12749408301897,
+    "scaling": {
+      "1": {
+        "efficiency": 1.0,
+        "rust_median_s": 52.12749408301897,
+        "speedup_vs_python1": 1.511147038194242,
+        "speedup_vs_rust1": 1.0
+      },
+      "2": {
+        "efficiency": 0.990730704554797,
+        "rust_median_s": 26.307599957974162,
+        "speedup_vs_python1": 3.004313670297109,
+        "speedup_vs_rust1": 1.981461409109594
+      },
+      "4": {
+        "efficiency": 0.9287969545565025,
+        "rust_median_s": 14.030917583033442,
+        "speedup_vs_python1": 5.699549360584888,
+        "speedup_vs_rust1": 3.71518781822601
+      },
+      "8": {
+        "efficiency": 0.7365243105190327,
+        "rust_median_s": 8.846872624999378,
+        "speedup_vs_python1": 9.089427872519648,
+        "speedup_vs_rust1": 5.892194484152261
+      },
+      "10": {
+        "efficiency": 0.6239013250262032,
+        "rust_median_s": 8.35508629202377,
+        "speedup_vs_python1": 9.49121655508235,
+        "speedup_vs_rust1": 6.239013250262032
+      }
+    },
+    "variability": {
+      "python_t1_cov": 0.024996964222093226,
+      "rust_t1_cov": 0.004937189258861091,
+      "rust_tmax_cov": 0.030450362854991263,
+      "seeds": [
+        20260814,
+        20261814,
+        20262814
+      ]
+    }
+  },
+  "cat2d": {
+    "best_total_speedup": 19.62734919055133,
+    "categorical": true,
+    "impl_speedup_py1_over_rust1": 5.167454722778618,
+    "label": "cat2d TI(160, 160) SG(100, 100) nn24 scan0.4 thr0.0",
+    "node_count": 10000,
+    "parity": {
+      "class": "bitwise",
+      "note": "Python and Rust produce byte-identical fields.",
+      "per_seed": [
+        {
+          "bitwise": true,
+          "seed": 20260814
+        },
+        {
+          "bitwise": true,
+          "seed": 20261814
+        },
+        {
+          "bitwise": true,
+          "seed": 20262814
+        }
+      ]
+    },
+    "python_1thread_median_s": 7.9210649589658715,
+    "python_baseline": "full",
+    "reproducibility": {
+      "note": "Same seed \u2192 identical Rust field across all thread counts.",
+      "rust_thread_count_exact": true
+    },
+    "rust_1thread_median_s": 1.5328755420050584,
+    "scaling": {
+      "1": {
+        "efficiency": 1.0,
+        "rust_median_s": 1.5328755420050584,
+        "speedup_vs_python1": 5.167454722778618,
+        "speedup_vs_rust1": 1.0
+      },
+      "2": {
+        "efficiency": 0.8509419822169577,
+        "rust_median_s": 0.9006933339987881,
+        "speedup_vs_python1": 8.794408329635234,
+        "speedup_vs_rust1": 1.7018839644339154
+      },
+      "4": {
+        "efficiency": 0.7254968354328556,
+        "rust_median_s": 0.5282157919718884,
+        "speedup_vs_python1": 14.995888194473803,
+        "speedup_vs_rust1": 2.9019873417314224
+      },
+      "8": {
+        "efficiency": 0.46508486803322613,
+        "rust_median_s": 0.41198812500806525,
+        "speedup_vs_python1": 19.226439982489314,
+        "speedup_vs_rust1": 3.720678944265809
+      },
+      "10": {
+        "efficiency": 0.375762121071695,
+        "rust_median_s": 0.4079377499874681,
+        "speedup_vs_python1": 19.62734919055133,
+        "speedup_vs_rust1": 3.75762121071695
+      }
+    },
+    "variability": {
+      "python_t1_cov": 0.022211981894475274,
+      "rust_t1_cov": 0.13265870972225277,
+      "rust_tmax_cov": 0.13122798421253695,
+      "seeds": [
+        20260814,
+        20261814,
+        20262814
+      ]
+    }
+  },
+  "cont2d": {
+    "best_total_speedup": 39.4467858104789,
+    "categorical": false,
+    "impl_speedup_py1_over_rust1": 16.51016037351185,
+    "label": "cont2d(L2) TI(160, 160) SG(100, 100) nn20 scan0.4 thr0.1",
+    "node_count": 10000,
+    "parity": {
+      "class": "bitwise",
+      "note": "Python and Rust produce byte-identical fields.",
+      "per_seed": [
+        {
+          "bitwise": true,
+          "seed": 20260814
+        },
+        {
+          "bitwise": true,
+          "seed": 20261814
+        },
+        {
+          "bitwise": true,
+          "seed": 20262814
+        }
+      ]
+    },
+    "python_1thread_median_s": 6.232044833013788,
+    "python_baseline": "full",
+    "reproducibility": {
+      "note": "Same seed \u2192 identical Rust field across all thread counts.",
+      "rust_thread_count_exact": true
+    },
+    "rust_1thread_median_s": 0.38377462496282533,
+    "scaling": {
+      "1": {
+        "efficiency": 1.0,
+        "rust_median_s": 0.38377462496282533,
+        "speedup_vs_python1": 16.51016037351185,
+        "speedup_vs_rust1": 1.0
+      },
+      "2": {
+        "efficiency": 0.7441981718457811,
+        "rust_median_s": 0.2578443749807775,
+        "speedup_vs_python1": 24.780910544376912,
+        "speedup_vs_rust1": 1.4883963436915622
+      },
+      "4": {
+        "efficiency": 0.5253140026910842,
+        "rust_median_s": 0.1826405840110965,
+        "speedup_vs_python1": 34.76890322536522,
+        "speedup_vs_rust1": 2.1012560107643368
+      },
+      "8": {
+        "efficiency": 0.2899029765899033,
+        "rust_median_s": 0.16547545901266858,
+        "speedup_vs_python1": 38.23397205266194,
+        "speedup_vs_rust1": 2.3192238127192266
+      },
+      "10": {
+        "efficiency": 0.23712760249157014,
+        "rust_median_s": 0.161843084031716,
+        "speedup_vs_python1": 39.4467858104789,
+        "speedup_vs_rust1": 2.3712760249157014
+      }
+    },
+    "variability": {
+      "python_t1_cov": 0.0332468644598939,
+      "rust_t1_cov": 0.01189113071156888,
+      "rust_tmax_cov": 0.02482323624723346,
+      "seeds": [
+        20260814,
+        20261814,
+        20262814
+      ]
+    }
+  },
+  "fold3d": {
+    "best_total_speedup": 22.92421097142557,
+    "categorical": true,
+    "impl_speedup_py1_over_rust1": 3.1645378836963496,
+    "label": "fold3d TI(150, 125, 100) SG(32, 32, 24) nn50 r16.0 scan0.4 thr0.0",
+    "node_count": 24576,
+    "parity": {
+      "class": "numerically-equivalent (bounded categorical near-tie)",
+      "note": "Categorical distances are quantized; a ~5e-16 summation-order difference (BLAS vs sequential fold) can flip a genuine tie, changing a few cells to an equally valid category.",
+      "per_seed": [
+        {
+          "bitwise": false,
+          "seed": 20260814
+        }
+      ]
+    },
+    "python_1thread_median_s": 1564.5821899590082,
+    "python_baseline": "lite",
+    "reproducibility": {
+      "note": "Same seed \u2192 identical Rust field across all thread counts.",
+      "rust_thread_count_exact": true
+    },
+    "rust_1thread_median_s": 212.37313616700703,
+    "scaling": {
+      "1": {
+        "efficiency": 1.0,
+        "rust_median_s": 212.37313616700703,
+        "speedup_vs_python1": 3.1645378836963496,
+        "speedup_vs_rust1": 1.0
+      },
+      "2": {
+        "efficiency": 0.8935060620856297,
+        "rust_median_s": 118.84258270799182,
+        "speedup_vs_python1": 7.390997017842257,
+        "speedup_vs_rust1": 1.7870121241712593
+      },
+      "4": {
+        "efficiency": 0.7754653269491146,
+        "rust_median_s": 68.46635458304081,
+        "speedup_vs_python1": 15.009850674101278,
+        "speedup_vs_rust1": 3.1018613077964585
+      },
+      "8": {
+        "efficiency": 0.5391998840439373,
+        "rust_median_s": 49.233397124975454,
+        "speedup_vs_python1": 22.630634404512122,
+        "speedup_vs_rust1": 4.313599072351498
+      },
+      "10": {
+        "efficiency": 0.45834524327693715,
+        "rust_median_s": 46.33475295797689,
+        "speedup_vs_python1": 22.92421097142557,
+        "speedup_vs_rust1": 4.583452432769372
+      }
+    },
+    "variability": {
+      "python_t1_cov": null,
+      "rust_t1_cov": 0.44463008109754326,
+      "rust_tmax_cov": 0.20453521978035463,
+      "seeds": [
+        20260814,
+        20261814,
+        20262814
+      ]
+    }
+  }
+}

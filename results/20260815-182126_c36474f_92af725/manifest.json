@@ -1,0 +1,98 @@
+{
+  "available_cores": 112,
+  "cases": {
+    "fold3d_native": "fold3d TI(180, 150, 120) SG(64, 64, 48) nn100 r20.0 scan0.15 thr0.0"
+  },
+  "environment": {
+    "backend": {
+      "GSTOOLS_CORE_AVAIL": true,
+      "USE_GSTOOLS_CORE": true,
+      "gstools_core_importable": true
+    },
+    "executable": "/work/lealroja/DS/.conda-envs/gstools/bin/python",
+    "git": {
+      "GSTools": {
+        "branch": "feature/mps-direct-sampling",
+        "dirty_files": 28,
+        "dirty_status": [
+          "M examples/13_mps/10_3d_slice_plots.py",
+          " M examples/13_mps/README.rst",
+          " M examples/13_mps/input/LICENSE.txt",
+          " M examples/13_mps/output/LICENSE.txt",
+          "?? examples/13_mps/11_3d_fluvsim_multifacies.py",
+          "?? examples/13_mps/12_roussillon_hess_reproduction.py",
+          "?? examples/13_mps/input/gaia_unil_fluvsim_5facies_crop.npz",
+          "?? examples/13_mps/input/gaia_unil_fold_categorical_3d.npz",
+          "?? examples/13_mps/input/roussillon_hess_tools.inc",
+          "?? examples/13_mps/output/roussillon_hess_reproduction/",
+          "?? examples/13_mps/output/roussillon_hess_small_3d.png",
+          "?? examples/13_mps/output/roussillon_hess_small_cross_sections.png",
+          "?? examples/13_mps/output/roussillon_hess_small_facies_vertical.png",
+          "?? examples/13_mps/output/roussillon_hess_small_input_3d.png",
+          "?? examples/13_mps/output/roussillon_hess_small_inputs.png",
+          "?? examples/13_mps/output/roussillon_hess_small_reproduction.png",
+          "?? examples/13_mps/output/roussillon_hess_small_ti.png",
+          "?? examples/13_mps/output/three_dimensional_fluvsim_multifacies.png",
+          "?? examples/13_mps/output/three_dimensional_fluvsim_multifacies_3d.png",
+          "?? examples/13_mps/output/three_dimensional_fluvsim_multifacies_proportions.png",
+          "?? examples/13_mps/output/three_dimensional_fluvsim_multifacies_slices.png",
+          "?? examples/13_mps/output/three_dimensional_fluvsim_multifacies_two_point_correlation.png",
+          "?? examples/13_mps/output/three_dimensional_fold_facies.png",
+          "?? examples/13_mps/output/three_dimensional_fold_facies_3d.png",
+          "?? examples/13_mps/output/three_dimensional_fold_facies_proportions.png",
+          "?? examples/13_mps/output/three_dimensional_fold_facies_slices.png",
+          "?? examples/13_mps/output/three_dimensional_fold_facies_two_point_correlation.png",
+          "?? examples/13_mps/output/tuning_3d_dsbc/"
+        ],
+        "sha": "c36474f6ddec0e4f42aed0423264772de842ad3d",
+        "short": "c36474f"
+      },
+      "GSTools-Core": {
+        "branch": "ds-rust-backend",
+        "dirty_files": 2,
+        "dirty_status": [
+          "M Cargo.toml",
+          "?? Cargo.toml.bak"
+        ],
+        "sha": "92af7258105f5a8c2d3c827bc6deea9c3a3ea268",
+        "short": "92af725"
+      }
+    },
+    "platform": {
+      "cpu_count": 112,
+      "machine": "x86_64",
+      "processor": "x86_64",
+      "python": "3.12.13",
+      "python_impl": "CPython",
+      "release": "5.14.0-687.26.1.el9_8.x86_64",
+      "system": "Linux"
+    },
+    "timestamp_utc": "2026-08-16T10:12:39.407566+00:00",
+    "versions": {
+      "cargo": "cargo 1.97.1 (c980f4866 2026-06-30)",
+      "gstools": "0.0.4.dev53",
+      "gstools_core": "1.3.0",
+      "maturin": "maturin 1.14.1",
+      "numpy": "2.5.2",
+      "pyo3": "0.28.3",
+      "pytest": "9.1.1",
+      "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)"
+    }
+  },
+  "mode": "full",
+  "python_max_nodes": 20000,
+  "reps": 1,
+  "scan_override": 0.15,
+  "seeds": [
+    20260814
+  ],
+  "stage": "thread-scaling-parity-campaign",
+  "thread_list": [
+    1,
+    2,
+    4,
+    8,
+    10
+  ],
+  "warmups": 1
+}

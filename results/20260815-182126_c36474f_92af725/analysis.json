@@ -1,0 +1,61 @@
+{
+  "fold3d_native": {
+    "best_total_speedup": null,
+    "categorical": true,
+    "impl_speedup_py1_over_rust1": null,
+    "label": "fold3d TI(180, 150, 120) SG(64, 64, 48) nn100 r20.0 scan0.15 thr0.0",
+    "node_count": 196608,
+    "parity": {
+      "class": "not-compared",
+      "note": "Python skipped for this case (too large).",
+      "per_seed": []
+    },
+    "python_1thread_median_s": null,
+    "python_baseline": "none",
+    "reproducibility": {
+      "note": "Same seed \u2192 identical Rust field across all thread counts.",
+      "rust_thread_count_exact": true
+    },
+    "rust_1thread_median_s": 13908.892053119838,
+    "scaling": {
+      "1": {
+        "efficiency": 1.0,
+        "rust_median_s": 13908.892053119838,
+        "speedup_vs_python1": null,
+        "speedup_vs_rust1": 1.0
+      },
+      "2": {
+        "efficiency": 0.938579718082392,
+        "rust_median_s": 7409.542197191855,
+        "speedup_vs_python1": null,
+        "speedup_vs_rust1": 1.877159436164784
+      },
+      "4": {
+        "efficiency": 0.9381351865096939,
+        "rust_median_s": 3706.526589432033,
+        "speedup_vs_python1": null,
+        "speedup_vs_rust1": 3.7525407460387754
+      },
+      "8": {
+        "efficiency": 0.9280179730405429,
+        "rust_median_s": 1873.4674943240825,
+        "speedup_vs_python1": null,
+        "speedup_vs_rust1": 7.424143784324343
+      },
+      "10": {
+        "efficiency": 0.9042991609452162,
+        "rust_median_s": 1538.0852547271643,
+        "speedup_vs_python1": null,
+        "speedup_vs_rust1": 9.042991609452162
+      }
+    },
+    "variability": {
+      "python_t1_cov": null,
+      "rust_t1_cov": null,
+      "rust_tmax_cov": null,
+      "seeds": [
+        20260814
+      ]
+    }
+  }
+}

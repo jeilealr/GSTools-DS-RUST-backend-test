@@ -1,0 +1,87 @@
+[
+  {
+    "backend": "rust",
+    "case": "fold3d_native",
+    "field_hash": "fadc92deb7e444e91af5bc8c7d591f3527a1a423452ec32927704b16bff78e73",
+    "median_s": 13908.892053119838,
+    "min_s": 13908.892053119838,
+    "ms_per_node": 70.74428331054605,
+    "seconds": [
+      13908.892053119838
+    ],
+    "seed": 20260814,
+    "std_s": 0.0,
+    "threads": 1,
+    "variables": [
+      "field"
+    ]
+  },
+  {
+    "backend": "rust",
+    "case": "fold3d_native",
+    "field_hash": "fadc92deb7e444e91af5bc8c7d591f3527a1a423452ec32927704b16bff78e73",
+    "median_s": 7409.542197191855,
+    "min_s": 7409.542197191855,
+    "ms_per_node": 37.6868804788811,
+    "seconds": [
+      7409.542197191855
+    ],
+    "seed": 20260814,
+    "std_s": 0.0,
+    "threads": 2,
+    "variables": [
+      "field"
+    ]
+  },
+  {
+    "backend": "rust",
+    "case": "fold3d_native",
+    "field_hash": "fadc92deb7e444e91af5bc8c7d591f3527a1a423452ec32927704b16bff78e73",
+    "median_s": 3706.526589432033,
+    "min_s": 3706.526589432033,
+    "ms_per_node": 18.852369127563644,
+    "seconds": [
+      3706.526589432033
+    ],
+    "seed": 20260814,
+    "std_s": 0.0,
+    "threads": 4,
+    "variables": [
+      "field"
+    ]
+  },
+  {
+    "backend": "rust",
+    "case": "fold3d_native",
+    "field_hash": "fadc92deb7e444e91af5bc8c7d591f3527a1a423452ec32927704b16bff78e73",
+    "median_s": 1873.4674943240825,
+    "min_s": 1873.4674943240825,
+    "ms_per_node": 9.528948437113863,
+    "seconds": [
+      1873.4674943240825
+    ],
+    "seed": 20260814,
+    "std_s": 0.0,
+    "threads": 8,
+    "variables": [
+      "field"
+    ]
+  },
+  {
+    "backend": "rust",
+    "case": "fold3d_native",
+    "field_hash": "fadc92deb7e444e91af5bc8c7d591f3527a1a423452ec32927704b16bff78e73",
+    "median_s": 1538.0852547271643,
+    "min_s": 1538.0852547271643,
+    "ms_per_node": 7.823106154007794,
+    "seconds": [
+      1538.0852547271643
+    ],
+    "seed": 20260814,
+    "std_s": 0.0,
+    "threads": 10,
+    "variables": [
+      "field"
+    ]
+  }
+]
