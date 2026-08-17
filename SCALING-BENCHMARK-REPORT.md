@@ -4,7 +4,7 @@ Consolidated report for the parallelised Rust MPS Direct-Sampling backend.
 Two complementary experiments:
 
 1. **Python-vs-Rust + thread scaling** on feasible domains
-   (laptop; 10 cores available, up to 10 used) — how much faster Rust is, how it
+   (MacBook M2 Pro; 10 cores available, up to 10 used) — how much faster Rust is, how it
    scales with threads, and whether results match Python.
 2. **Native-scale thread scaling** on a realistic 3-D example
    (EVE HPC; 112 cores available, up to 10 used) — the **actual wall-clock
@@ -12,10 +12,13 @@ Two complementary experiments:
    grid 64x64x48 ≈ 197 000 nodes.
 
 
-Both experiments used the **same code** (GSTools `c36474f`, GSTools-Core
-`92af725`), thread count set via `gs.config.NUM_THREADS`, and BLAS pinned to one
-thread (`OMP_NUM_THREADS=OPENBLAS_NUM_THREADS=1`) so the sweep measures Rust's
-Rayon parallelism, not hidden library threads.
+Both experiments used the **same code** — GSTools commit
+[`c36474f`](https://github.com/jeilealr/GSTools/commit/c36474f) (branch
+[`feature/mps-direct-sampling`](https://github.com/jeilealr/GSTools/tree/feature/mps-direct-sampling))
+and GSTools-Core commit
+[`92af725`](https://github.com/jeilealr/GSTools-Core/commit/92af725) (branch
+[`ds-rust-backend`](https://github.com/jeilealr/GSTools-Core/tree/ds-rust-backend))
+
 
 ---
 
@@ -33,7 +36,7 @@ Rayon parallelism, not hidden library threads.
   **identical across all thread counts** in every case. Python↔Rust results are
   **bitwise identical** for 2-D and continuous cases; the only differences are a
   bounded **categorical near-tie** in 3-D and floating-point tolerance in
-  variation — neither is a reproducibility failure (explained below).
+  variation — neither is a reproducibility failure (explained below in section 4).
 - **Runtime varies a lot from seed to seed**. This happens because of the algorithm, not
   because of Rust. Direct Sampling is random: each seed follows a different path and
   starts its training-image scan in a different place, so it looks at a different
@@ -222,6 +225,27 @@ in a different order can change the very **last bit** (~5×10⁻¹⁶). It's a r
 artifact, **not a different algorithm** — substituting NumPy's summation into the
 Rust run reproduces Python *exactly*, so the summation order is the only cause.
 
+**A concrete example (three numbers).** Take `0.1`, `0.2`, `0.3`. Added
+left-to-right (Rust's way):
+
+```
+(0.1 + 0.2) + 0.3  →  0.30000000000000004 + 0.3  →  0.6000000000000001
+```
+
+Grouped differently (closer to a blocked/pairwise sum):
+
+```
+0.1 + (0.2 + 0.3)  →  0.1 + 0.5  →  0.6
+```
+
+Same three numbers, two orders, two different results (`0.6000000000000001` vs
+`0.6`) — because `0.1 + 0.2` already rounds *up* to `0.30000000000000004`, while
+`0.2 + 0.3` happens to round to *exactly* `0.5`. A neighbourhood distance is just
+a longer version of this sum, so Python's BLAS-blocked order and Rust's
+left-to-right order can land on values that differ by ~10⁻¹⁵. **The same tiny
+difference happens for every metric; it only ever *changes a result* when two
+candidates are exactly tied — and only categorical distances tie.**
+
 ### What that tiny difference actually does (per metric)
 
 The rounding happens for **every** metric, but its *effect* differs — and **only
@@ -250,6 +274,37 @@ whether the distance can land on a *smooth* scale or only on *discrete steps*:
   tie differently → a **different, equally-valid** match.
 
 
+### How a tie gets broken — and why the two engines can disagree
+
+Both engines pick a match **exactly the same way**. Scanning candidates in the
+(seed-fixed) order, each keeps a **running best** — the smallest distance seen so
+far — and replaces it only when a new candidate is **strictly smaller**:
+
+> *Is this candidate's distance strictly smaller than the best so far? If yes, it
+> becomes the new best; if not, keep the current best.*
+
+Same rule, same scan order, in Python and Rust. One consequence of *strictly*
+smaller: on an exact tie the **first** candidate seen keeps the win — identically
+in both engines. If the computed distances were bit-for-bit equal, Python and
+Rust would always agree.
+
+The disagreement appears **only** when the ~10⁻¹⁵ rounding makes two *truly
+equal* distances come out unequal — and in **opposite directions**. Suppose the
+scan sees candidate A first, then B, both truly `0.3`:
+
+| Engine | computes A | computes B | visiting B: is B < A? | winner |
+|---|---|---|:--:|:--:|
+| **Python** | `0.2999999999999998` | `0.3000000000000001` | No | **A** |
+| **Rust** | `0.3000000000000001` | `0.2999999999999998` | Yes → B replaces A | **B** |
+
+Same rule, same order, same true distances — but Python happened to round A lower
+and Rust rounded B lower (a byproduct of blocked-vs-sequential summation, *not*
+any tie-break policy). The identical comparison fires **No** in one engine and
+**Yes** in the other, so a different — but equally valid, exactly-tied — TI cell
+is copied. **There is no algorithm choosing A or B; floating-point addition does,
+and its direction is deterministic but data-dependent** (each engine always
+reproduces its own choice, which is why each is fully reproducible).
+
 So the "pick a different node" effect is **categorical-only**. It shows up in
 **3-D** because 3-D neighbourhoods are dense (many cells sit at the same distance
 from a node), so exact ties are common; in **2-D** they're rare, which is why 2-D
@@ -257,27 +312,7 @@ categorical (cat2d) stays **bitwise**.
 
 ---
 
-## 5. Runtime variability across seeds
-
-Runtime depends on the random seed because different paths require different
-amounts of scanning. Measured coefficient of variation of runtime across seeds:
-
-| Case | Rust, 1 thread | Rust, 10 threads |
-|---|---:|---:|
-| fold3d (3-D) | **44.5 %** | 20.5 % |
-| cat2d / cont2d (small) | high (short runs, timing noise) | high |
-
-For fold3d, the three seeds gave Rust 1-thread runtimes of ~212 s, ~204 s and
-~494 s — a 2.4× spread. This stochastic scatter (not the parallel implementation)
-is why speedup factors looked noisy on small grids. It is separable: the
-**thread-scaling curves within a fixed seed are clean and consistent** (see the
-near-linear native run), while the seed-to-seed scatter is a property of the
-algorithm. Recommendation: report scaling per seed (or median over several seeds)
-and quote the coefficient of variation, as done here.
-
----
-
-## 6. Conclusions
+## 5. Conclusions
 
 - The Rust engine gives a solid **single-thread speedup (1.5–16.5×)** and large
   **memory savings (~60–70 %)** over pure Python, with identical or numerically-
@@ -299,14 +334,12 @@ numerically-equivalent).
 
 ---
 
-## 7. How to reproduce
+## 6. How to reproduce
 
-Assuming the `GSTools` and `GSTools-Core` repos are present and a `gstools`
-conda env exists (or run `setup_gstools_env.sh` to create it and build the
-backend):
+Assuming `gstools` (with the MPS module) and `gstools_core` are already
+installed in the active environment (see `README.md`):
 
 ```bash
-cd RUST_backen-tests
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 
 # Experiment 1 — Python vs Rust + scaling (feasible domains):
@@ -317,6 +350,10 @@ python scripts/benchmark_scaling.py --full \
 python scripts/benchmark_scaling.py --full --cases fold3d_native \
     --seeds 1 --reps 1 --threads 1,2,4,8,10 --scan 0.15
 
+# Peak-memory: Python-serial vs Rust, tracemalloc + RSS, isolated processes:
+python scripts/benchmark_scaling.py --measure-memory --full \
+    --cases cat2d,cont2d,bivariate
+
 # Re-generate a report from an existing results folder (no re-runs):
 python scripts/benchmark_scaling.py --report-only results/<folder>
 ```
@@ -324,7 +361,7 @@ python scripts/benchmark_scaling.py --report-only results/<folder>
 Each run writes a timestamped `results/<ts>_<gstools-sha>_<core-sha>/` folder
 with `REPORT.md`, `records.json`, `analysis.json`, `manifest.json` and `plots/`.
 
-## 8. Caveats
+## 7. Caveats
 
 - The two experiments are on **different machines** — do not compare their
   absolute times directly; compare *speedup ratios* within each.
@@ -334,5 +371,7 @@ with `REPORT.md`, `records.json`, `analysis.json`, `manifest.json` and `plots/`.
 - Peak-memory savings are measured on the **Python** side (`tracemalloc`); the
   Rust engine's own allocations are not counted, so it is a Python-side saving,
   not a full-process one. For the true total-process figure, measure **RSS**
-  (resident set size, the RAM the OS reports for the whole process) — the helper
-  `scripts/measure_action7_rss.py` does this in isolated processes.
+  (resident set size, the RAM the OS reports for the whole process). Both are
+  produced by `python scripts/benchmark_scaling.py --measure-memory` (it runs
+  each case's Python-serial and Rust simulation in isolated child processes and
+  records `tracemalloc` peak and process peak RSS side by side).

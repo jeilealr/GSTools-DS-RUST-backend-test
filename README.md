@@ -55,6 +55,17 @@ Each run writes a fresh timestamped folder under `results/` containing
 `records.json`, `analysis.json`, `manifest.json`, `plots/`, and a `REPORT.md`.
 Adjust `--threads` to your core count.
 
+**Peak-memory comparison (Python-serial vs Rust):**
+
+```bash
+python scripts/benchmark_scaling.py --measure-memory --full \
+    --cases cat2d,cont2d,bivariate
+```
+
+Runs each case's Python and Rust simulation in isolated child processes and
+reports `tracemalloc` peak (Python-side) and process peak RSS side by side —
+this backs the "~60–70% less peak Python memory" figure in the report.
+
 **Quick sanity run (small domains, ~1 min):**
 
 ```bash

@@ -38,12 +38,20 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import statistics
+import subprocess
 import sys
 import time
+import tracemalloc
 from pathlib import Path
 
 import numpy as np
+
+try:
+    import resource  # POSIX only; used for peak-RSS measurement
+except ImportError:  # pragma: no cover - non-POSIX
+    resource = None
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -295,6 +303,82 @@ def run_one(case, use_rust, threads, seed, reps, warmups):
         "field_hash": _combined_hash(named),
         "variables": sorted(named),
     }
+
+
+# ---------------------------------------------------------------------------
+# Peak-memory measurement (backs the "~60-70% less peak Python memory" claim)
+#
+# tracemalloc tracks Python-side allocations only; the Rust engine keeps the
+# heavy work out of Python, so its Python peak is much lower. To avoid one run's
+# allocations leaking into the next, each (case, backend) is measured in a fresh
+# child process. We also record whole-process peak RSS (resident set size) for
+# reference — see the report's Caveats section on why the two differ.
+# ---------------------------------------------------------------------------
+
+
+def _peak_rss_bytes():
+    if resource is None:
+        return None
+    val = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    # macOS reports bytes; Linux reports KiB.
+    return int(val if sys.platform == "darwin" else val * 1024)
+
+
+def memory_child(case_name, backend, mode, scan):
+    """Run one (case, backend) in this process and print a one-line JSON report."""
+    case = build_cases([case_name], mode, scan_override=scan)[case_name]
+    gs.config.USE_GSTOOLS_CORE = backend == "rust"
+    gs.config.NUM_THREADS = 1
+    tracemalloc.start()
+    field = case["make_ds"]()(case["pos"], seed=20260814, store=False)
+    _, py_peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    report = {
+        "case": case_name,
+        "backend": backend,
+        "node_count": case["node_count"],
+        "tracemalloc_peak_bytes": int(py_peak),
+        "peak_rss_bytes": _peak_rss_bytes(),
+        "field_hash": _combined_hash(_as_dict(field)),
+    }
+    print(json.dumps(report, sort_keys=True))
+
+
+def _run_memory_child(case_name, backend, mode, scan):
+    env = os.environ.copy()
+    env.update({"OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
+                "MKL_NUM_THREADS": "1", "VECLIB_MAXIMUM_THREADS": "1"})
+    cmd = [sys.executable, str(Path(__file__).resolve()),
+           "--mem-child", case_name, backend,
+           ("--full" if mode == "full" else "--quick")]
+    if scan is not None:
+        cmd += ["--scan", str(scan)]
+    out = subprocess.run(cmd, check=True, capture_output=True, text=True, env=env)
+    lines = [ln for ln in out.stdout.splitlines() if ln.strip()]
+    if not lines:
+        raise RuntimeError(f"memory child produced no report: {case_name}/{backend}")
+    return json.loads(lines[-1])
+
+
+def measure_memory(case_names, mode, scan, out_dir):
+    """For each case, measure Python-serial vs Rust peak memory in fresh children."""
+    rows = []
+    print(f"{'case':<12}{'py peak':>12}{'rust peak':>12}{'reduction':>11}"
+          f"{'py RSS':>10}{'rust RSS':>10}")
+    for name in case_names:
+        py = _run_memory_child(name, "python", mode, scan)
+        ru = _run_memory_child(name, "rust", mode, scan)
+        pp, rp = py["tracemalloc_peak_bytes"], ru["tracemalloc_peak_bytes"]
+        reduction = (pp - rp) / pp if pp else None
+        rows.append({"case": name, "python": py, "rust": ru,
+                     "tracemalloc_peak_reduction": reduction})
+        mib = lambda b: (b / 1024**2) if b else 0.0  # noqa: E731
+        print(f"{name:<12}{mib(pp):>10.1f}M{mib(rp):>10.1f}M"
+              f"{(reduction*100 if reduction else 0):>10.1f}%"
+              f"{mib(py['peak_rss_bytes']):>9.0f}M{mib(ru['peak_rss_bytes']):>9.0f}M")
+    write_json(out_dir / "memory.json", rows)
+    print(f"\nMemory report: {out_dir / 'memory.json'}")
+    return rows
 
 
 # ---------------------------------------------------------------------------
@@ -712,7 +796,30 @@ def main():
     p.add_argument("--scan", type=float, default=None,
                    help="override scan_fraction for all cases (e.g. 0.15 to "
                         "make the native 3-D case feasible)")
+    p.add_argument("--measure-memory", action="store_true",
+                   help="measure Python-serial vs Rust peak memory (tracemalloc "
+                        "+ process RSS) per case, in isolated child processes")
+    p.add_argument("--mem-child", nargs=2, metavar=("CASE", "BACKEND"),
+                   help=argparse.SUPPRESS)  # internal: one measured child run
     args = p.parse_args()
+
+    # Internal single-child memory run (spawned by --measure-memory).
+    if args.mem_child:
+        mode = "full" if args.full else "quick"
+        memory_child(args.mem_child[0], args.mem_child[1], mode, args.scan)
+        return
+
+    # Peak-memory campaign.
+    if args.measure_memory:
+        mode = "full" if args.full else "quick"
+        # Default to the fast 2-D cases; fold3d(_native) Python baselines are
+        # too slow to be practical for a memory sweep (add via --cases if needed).
+        selected = (args.cases.split(",") if args.cases
+                    else ["cat2d", "cont2d", "bivariate"])
+        out = results_dir(create=True)
+        print(f"Memory campaign ({mode}) → {out}\ncases={selected}")
+        measure_memory(selected, mode, args.scan, out)
+        return
 
     if args.report_only:
         d = Path(args.report_only)
