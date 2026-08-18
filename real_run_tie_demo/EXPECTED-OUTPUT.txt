@@ -1,0 +1,50 @@
+Reference environment:
+  Python 3.14.6
+  GSTools 0.0.4.dev41 (commit c36474f)
+  GSTools-Core 1.3.0 (commit 92af725)
+  NumPy 2.5.1
+  macOS arm64
+
+Python 3.14.6, GSTools 0.0.4.dev41, GSTools-Core 1.3.0, NumPy 2.5.1
+TI (28, 28, 24), SG (12, 12, 10) = 1440 nodes, seed 20260811
+
+=== 1. Actual end-to-end DirectSampling runs ===
+  differing cells : 54 / 1440 (3.75%)
+  diagnostic replay equals Python field: True
+  fields are identical before captured path node: True
+  first path-order change: (11, 1, 4): Python 1, Rust 0
+
+=== 2. Shared-state candidate forensics ===
+  simulation node : (11, 1, 4) (path index 148)
+  search          : 940 candidates, start=10753, window=(25, 25, 18)
+  data event      : 12 informed neighbours
+  Candidate B is encountered first; Candidate A appears later.
+    B: scan offset   3, anchor (26, 23, 13), copied category 0, mismatches 6/12
+    A: scan offset 142, anchor (27, 6, 8), copied category 1, mismatches 6/12
+  same mismatch-weight multiset: True
+  exact stored-f64 sums are tied: True
+
+=== 3. The strict '<' decision ===
+  Python / NumPy dot:
+    score(A) = 0.49999999999999994
+    score(B) = 0.50000000000000000
+    score(A) < score(B): True  -> winner A
+  Rust / sequential f64 fold:
+    score(A) = 0.49999999999999994
+    score(B) = 0.49999999999999994
+    score(A) < score(B): False -> keep earlier B
+  Interpretation: one-ULP reduction-order rounding changes the strict comparison.
+  Both outcomes obey the same scan rule; the mathematically tied candidates
+  copy different valid facies.
+
+=== 4. Controls ===
+  Rust 1 thread == Rust 2 threads: True
+  continuous L2 control is bit-identical: True
+  (The control describes this case only; continuous near-ties remain
+  possible in principle.)
+
+RESULT: real candidate-selection tie demonstrated
+
+The NumPy result can vary with BLAS, CPU, and NumPy build. In a different
+environment, treat a clear non-reproduction as platform dependence rather than
+silently updating these reference numbers.

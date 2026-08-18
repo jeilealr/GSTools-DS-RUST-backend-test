@@ -27,6 +27,27 @@ Then the lightweight extras:
 pip install -r requirements.txt
 ```
 
+## Real Python/Rust candidate-selection demo
+
+`real_run_tie_demo/` is the repository's executable explanation of why a
+categorical Python/Rust field can be non-bitwise without either backend being
+incorrect. It runs actual `DirectSampling` fields through both backends, then
+captures the first output-changing node while their prior simulation state is
+still identical.
+
+In the reference run, two candidates have exactly tied stored-weight sums.
+Python's `numpy.dot` rounds Candidate A one ULP below Candidate B and selects A;
+Rust's sequential fold computes a tie and keeps the earlier Candidate B. Run it
+with:
+
+```bash
+cd real_run_tie_demo
+./run_demo.sh
+```
+
+The demo, its full expected output, and the limits of the conclusion are
+documented in `real_run_tie_demo/README.md`.
+
 ## Reproduce the report
 
 Both experiments are driven by the single script `scripts/benchmark_scaling.py`.
@@ -63,8 +84,9 @@ python scripts/benchmark_scaling.py --measure-memory --full \
 ```
 
 Runs each case's Python and Rust simulation in isolated child processes and
-reports `tracemalloc` peak (Python-side) and process peak RSS side by side —
-this backs the "~60–70% less peak Python memory" figure in the report.
+reports `tracemalloc` peak (Python-side) and process peak RSS side by side. The
+stored full run measured **15.8–44.4% lower Python-tracked peaks**, while
+whole-process RSS was effectively unchanged or slightly higher for Rust.
 
 **Quick sanity run (small domains, ~1 min):**
 
@@ -116,5 +138,9 @@ data/
   gaia_unil_fold_categorical_3d.npz     3-D fold TI
 figures/                      plots embedded in the report
 results/                      the two reference runs behind the report's numbers
+real_run_tie_demo/
+  real_run_tie_demo.py        actual Python/Rust run + first-node forensics
+  run_demo.sh                 controlled runner with BLAS threads pinned to 1
+  EXPECTED-OUTPUT.txt         verified reference output
 requirements.txt              pure-Python extras (gstools/gstools_core assumed installed)
 ```

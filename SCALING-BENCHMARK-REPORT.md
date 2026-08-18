@@ -1,377 +1,253 @@
-# MPS Rust backend — scaling, speedup & parity benchmark
+# MPS Rust backend - scaling, memory, parity and reproducibility
 
-Consolidated report for the parallelised Rust MPS Direct-Sampling backend.
-Two complementary experiments:
+This report consolidates the two benchmark campaigns for the parallel Rust
+Direct-Sampling backend and narrows the parity claims to what the stored
+benchmark data and current harness directly establish.
 
-1. **Python-vs-Rust + thread scaling** on feasible domains
-   (MacBook M2 Pro; 10 cores available, up to 10 used) — how much faster Rust is, how it
-   scales with threads, and whether results match Python.
-2. **Native-scale thread scaling** on a realistic 3-D example
-   (EVE HPC; 112 cores available, up to 10 used) — the **actual wall-clock
-   runtime** of the full-size simulation and its **parallel efficiency** at
-   grid 64x64x48 ≈ 197 000 nodes.
+Code under test:
 
+- GSTools [`c36474f`](https://github.com/jeilealr/GSTools/commit/c36474f), branch [`feature/mps-direct-sampling`](https://github.com/jeilealr/GSTools/tree/feature/mps-direct-sampling)
+- GSTools-Core [`92af725`](https://github.com/jeilealr/GSTools-Core/commit/92af725), branch [`ds-rust-backend`](https://github.com/jeilealr/GSTools-Core/tree/ds-rust-backend)
+- Benchmark repository: [`GSTools-DS-RUST-backend-test`](https://github.com/jeilealr/GSTools-DS-RUST-backend-test)
 
-Both experiments used the **same code** — GSTools commit
-[`c36474f`](https://github.com/jeilealr/GSTools/commit/c36474f) (branch
-[`feature/mps-direct-sampling`](https://github.com/jeilealr/GSTools/tree/feature/mps-direct-sampling))
-and GSTools-Core commit
-[`92af725`](https://github.com/jeilealr/GSTools-Core/commit/92af725) (branch
-[`ds-rust-backend`](https://github.com/jeilealr/GSTools-Core/tree/ds-rust-backend))
+Stored campaigns:
 
-
----
+- [`20260814-150619_c36474f_92af725`](https://github.com/jeilealr/GSTools-DS-RUST-backend-test/tree/main/results/20260814-150619_c36474f_92af725): Python/Rust comparison and laptop scaling
+- [`20260815-182126_c36474f_92af725`](https://github.com/jeilealr/GSTools-DS-RUST-backend-test/tree/main/results/20260815-182126_c36474f_92af725): native-scale HPC sweep
 
 ## Executive summary
 
-- **Rust is much faster than pure Python** single-threaded already: **1.5×–16.5×**
-  depending on the metric (the compiled engine alone, before any parallelism),
-  with **~60–70 % less peak Python memory**.
-- **Node-level parallelism scales near-linearly on real cores.** On the native
-  3-D example (197 k nodes) on the HPC, 10 threads gave a **9.04× speedup at
-  90 % efficiency** — a 3.9-hour run became **26 minutes**.
-- **adding multi-thread to RUST back end reached ~20–40× speed-ups VS Python 1-thread** on
-  the small domains (testing on big domains would have taken to long in python).
-- **Reproducibility holds exactly**: for a fixed seed the Rust field is
-  **identical across all thread counts** in every case. Python↔Rust results are
-  **bitwise identical** for 2-D and continuous cases; the only differences are a
-  bounded **categorical near-tie** in 3-D and floating-point tolerance in
-  variation — neither is a reproducibility failure (explained below in section 4).
-- **Runtime varies a lot from seed to seed**. This happens because of the algorithm, not
-  because of Rust. Direct Sampling is random: each seed follows a different path and
-  starts its training-image scan in a different place, so it looks at a different
-  number of candidates before finding a match.
+- Rust was **1.5x to 16.5x faster than the Python backend with one Rust thread**, depending on the case.
+- With 10 Rust threads, the measured speedup over the one-thread Python baseline was **9.5x to 39.4x** on the laptop cases.
+- On the native 3-D case, 10 threads reduced runtime from **3 h 51 m to 26 m**, a **9.04x speedup at 90% parallel efficiency**.
+- Rust output hashes were identical across the tested thread counts for each seed.
+- Python and Rust were bitwise identical for `cat2d`, `cont2d`, and `bivariate` in the stored campaign. `fold3d` was not bitwise identical.
+- In the measured 10,000-node cases, Rust reduced Python-tracked peak allocations by **15.8% to 44.4%**; whole-process peak RSS was effectively unchanged or slightly higher.
 
----
+## Benchmark cases
 
-## The benchmark cases
+| Case | Data and metric | Mode | Simulation nodes |
+|---|---|---|---:|
+| `cat2d` | 2-D categorical | DSBC, threshold 0 | 10,000 |
+| `cont2d` | 2-D continuous L2 | DS, threshold 0.1 | 10,000 |
+| `bivariate` | facies L1 + resistivity L2 | DS, threshold 0.01 | 10,000 |
+| `fold3d` | 3-D categorical folded facies | DSBC, threshold 0 | 24,576 |
+| `fold3d_native` | native 3-D categorical folded facies | DSBC, threshold 0 | 196,608 |
 
-The test cases were chosen to span the range of MPS problems — 2-D vs 3-D,
-categorical vs continuous, single- vs multi-variable, synthetic vs real training
-images:
+## 1. Python versus Rust and laptop scaling
 
-- **cat2d** — a 2-D **categorical** field (facies-like classes, e.g. 0/1/2) on a
-  synthetic training image, run in DSBC mode (`threshold = 0`). The simplest
-  categorical case.
-- **cont2d** — a 2-D **continuous** field on a synthetic training image, using the
-  **L2** (root-mean-square) distance in DS mode. Stands in for a smooth
-  petrophysical property (porosity, amplitude, …).
-- **bivariate (Strebelle)** — a 2-D **multivariate** case: two properties
-  simulated *together* from the classic **Strebelle** channel training image —
-  **facies** (categorical, L1 distance) and **resistivity** (continuous, L2) —
-  sharing one training-image location per node so they stay correlated.
-- **fold3d (3-D)** — a **3-D categorical** field of folded geological facies
-  (0/1) from a real 3-D training image (GAIA-UNIL fold). The most demanding case:
-  3-D neighbourhoods and the largest grids (the native run uses ≈197 000 nodes).
+The feasible-domain campaign used 3 seeds and 3 timed repeats. BLAS thread
+counts were fixed at 1 so the thread sweep measured the Rust backend rather
+than nested BLAS parallelism.
 
-(TI = training image, the example the patterns are copied from; SG = simulation
-grid, the field being filled. DS = accept the first close-enough match; DSBC =
-scan the budget and keep the best match — see §4/§2.)
+| Case | Rust 1 vs Python 1 | Rust 10 vs Python 1 | Python vs Rust field result |
+|---|---:|---:|---|
+| `cont2d` | **16.5x** | **39.4x** | bitwise for tested seeds |
+| `cat2d` | 5.2x | 19.6x | bitwise for tested seeds |
+| `bivariate` | 1.5x | 9.5x | bitwise for tested seeds |
+| `fold3d` | 3.2x | 22.9x | **not bitwise** in the stored campaign |
 
----
+The laptop showed diminishing returns after about four threads. For `fold3d`:
 
-## 1. Environments
-
-| | Experiment 1 (Python-vs-Rust) | Experiment 2 (native scale) |
-|---|---|---|
-| Machine | laptop, macOS arm64 | EVE HPC, Linux x86_64 |
-| Cores used (max in the sweep) | up to 10 | up to 10 |
-| Code (git) | GSTools `c36474f`, Core `92af725` | same |
-| Thread control | `gs.config.NUM_THREADS`, BLAS=1 | same |
-
----
-
-## 2. Experiment 1 — Python vs Rust, and scaling (laptop)
-
-Four domains, both backends, **3 seeds × 3 repeats**, threads presented: 1 and 10.
-Speedups are computed on **matching seeds** (fair when the Python baseline is a
-single seed).
-
-
-| Case | Metric | Mode | Scan | Grill cell nodes | Py1/Rust1 | Py1/Rust10 | Parity | Repro |
-|---|---|---|---:|---:|---:|---:|---|:--:|
-| cont2d | continuous L2 | DS (0.1) | 0.4 | 10 000 | **16.5×** | **39.4×** | bitwise | ✓ |
-| cat2d | categorical | DSBC (0.0) | 0.4 | 10 000 | 5.2× | 19.6× | bitwise | ✓ |
-| bivariate (Strebelle) | facies L1 + resistivity L2 | DS (0.01) | 0.5 | 10 000 | 1.5× | 9.5× | bitwise | ✓ |
-| fold3d (3-D) | categorical | DSBC (0.0) | 0.4 | 24 576 | 3.2× | 22.9× | numerically-equivalent | ✓ |
-
-See section 4 to deep into the different results in Parity colum.
-
-Even before parallelism, the Rust engine is 1.5–16.5× faster.
-Cases with heavier continuous math (cont2d) gain most from the compiled code;
-categorical cases gain less single-threaded but scale well on threads.
-
-**A note on the laptop numbers — diminishing returns past ~4 threads.** Adding
-threads still helps up to 10, but each extra thread adds *less and less*. For
-fold3d, the runtime keeps dropping with more threads (3.1× at 4 → 4.6× at 10),
-but the parallel efficiency falls off a cliff:
-
-| Threads | fold3d speedup | Efficiency |
+| Threads | Rust speedup vs Rust 1 | Efficiency |
 |---:|---:|---:|
-| 4 | 3.10× | 78 % |
-| 8 | 4.31× | 54 % |
-| 10 | 4.58× | 46 % |
+| 4 | 3.10x | 78% |
+| 8 | 4.31x | 54% |
+| 10 | 4.58x | 46% |
 
-Going from 4 to 10 threads (2.5× more cores) bought only ~1.5× more speed. The
-reason is the hardware: an Apple-Silicon laptop's 10 "cores" are **not all
-equal** — a handful are fast **performance cores**, the rest are slower
-**efficiency cores**. Once the fast cores are busy, extra threads land on the
-slow efficiency cores and contribute much less, so the speedup flattens. This is
-a **laptop limitation, not a limit of the Rust engine**: on the HPC's 112
-**uniform, full-speed cores** the same kind of workload scales near-linearly
-(90 % efficiency at 10 threads — Experiment 2). In short: the laptop *under*-
-represents how well the parallel engine actually scales.
+These values describe the tested Apple-Silicon laptop. They should not be used
+as a general limit for the backend because the machine mixes performance and
+efficiency cores.
 
-**Scaling plots** — each figure shows *runtime vs threads* (left) and *speedup
-vs threads* (right), with the dashed line = ideal linear scaling:
+Each plot shows runtime versus thread count on the left and measured speedup
+on the right; the dashed line is ideal linear scaling.
 
-![cont2d scaling](figures/scaling_cont2d.png)
+**Continuous 2-D (`cont2d`)**
 
-![cat2d scaling](figures/scaling_cat2d.png)
+![Continuous 2-D runtime and speedup scaling](figures/scaling_cont2d.png)
 
-![bivariate scaling](figures/scaling_bivariate.png)
+**Categorical 2-D (`cat2d`)**
 
-![fold3d scaling](figures/scaling_fold3d.png)
+![Categorical 2-D runtime and speedup scaling](figures/scaling_cat2d.png)
 
+**Bivariate Strebelle (`bivariate`)**
 
----
+![Bivariate runtime and speedup scaling](figures/scaling_bivariate.png)
 
-## 3. Experiment 2 — native-scale 3-D thread scaling (EVE HPC; up to 10 of 112 cores)
+**Categorical folded facies 3-D (`fold3d`)**
 
-The 3-D folded-facies example at its **native size**: TI 180×150×120, SG
-**64×64×48 = 196 608 nodes**, `n_neighbors=100`, `max_radius=20`. Rust-only
-(pure Python here would take longer). `scan_fraction` reduced from the example's
-0.5 to **0.15** to keep it feasible (a documented deviation).
+![Folded-facies 3-D runtime and speedup scaling](figures/scaling_fold3d.png)
 
-- **Parallel efficiency** — speedup ÷ number of threads. 100 % means every added
-  core is fully used (perfect scaling); lower values mean diminishing returns
-  (e.g. 9.04× on 10 threads = 90 % efficiency).
+## 2. Native-scale 3-D scaling
 
-| Threads | Runtime | ms/node | Speedup vs 1 thread | Parallel efficiency |
+The native case used TI `180x150x120`, SG `64x64x48` (196,608 nodes),
+`n_neighbors=100`, `max_radius=20`, and `scan_fraction=0.15`. It was run on the
+EVE HPC using up to 10 of 112 available cores.
+
+| Threads | Runtime | ms/node | Speedup vs 1 thread | Efficiency |
 |---:|---:|---:|---:|---:|
-| 1 | 3 h 51 m (13 909 s) | 70.7 | 1.00× | 100 % |
-| 2 | 2 h 04 m (7 410 s) | 37.7 | 1.88× | 94 % |
-| 4 | 1 h 02 m (3 707 s) | 18.9 | 3.75× | 94 % |
-| 8 | 31 m (1 873 s) | 9.5 | 7.42× | 93 % |
-| 10 | **26 m (1 538 s)** | 7.8 | **9.04×** | **90 %** |
+| 1 | 3 h 51 m (13,909 s) | 70.7 | 1.00x | 100% |
+| 2 | 2 h 04 m (7,410 s) | 37.7 | 1.88x | 94% |
+| 4 | 1 h 02 m (3,707 s) | 18.9 | 3.75x | 94% |
+| 8 | 31 m (1,873 s) | 9.5 | 7.42x | 93% |
+| 10 | **26 m (1,538 s)** | 7.8 | **9.04x** | **90%** |
 
-**Scaling plot** — runtime vs threads (left) and speedup vs threads (right); the
-speedup line sits almost on the ideal-linear dashed line:
+This is the strongest scaling result in the campaign: the realistic workload
+scaled close to linearly through 10 threads. The sweep does not establish what
+happens at 16, 32, 64, or more threads.
 
-![fold3d native scaling](figures/scaling_fold3d_native.png)
+**Native categorical folded-facies 3-D (`fold3d_native`)**
 
+![Native folded-facies 3-D runtime and speedup scaling](figures/scaling_fold3d_native.png)
 
-**This is the key result.** On real cores the node-level parallelism scales
-**near-linearly** (90–94 % efficiency): each doubling of threads roughly halves
-the runtime, taking a ~3.9-hour simulation down to **26 minutes** at 10 threads.
-The Rust field was **identical across all thread counts** (reproducible). Only
-**10 of the node's 112 available cores were used** — the sweep stopped at 10
-threads — so there is clear headroom to scale well beyond 10 (a natural next
-sweep: 16, 32, 64).
+## 3. Memory result
 
----
+The full memory campaign was run for `cat2d`, `cont2d`, and `bivariate`, each
+with 10,000 simulation nodes. Python serial and Rust with one thread were
+measured in separate child processes using seed `20260814`; BLAS thread counts
+were fixed at one. The raw values are stored in
+[`memory.json`](results/20260818-085216_gs-0.0.4.dev41_core-1.3.0/memory.json),
+and the captured terminal output is in `memory-benchmark-output.txt`.
 
-## 4. Parity & reproducibility
+| Case | Python traced peak (MiB) | Rust traced peak (MiB) | Traced reduction | Python peak RSS (MiB) | Rust peak RSS (MiB) | Rust RSS delta (MiB) |
+|---|---:|---:|---:|---:|---:|---:|
+| `cat2d` | 3.67 | 3.10 | **15.8%** | 191.38 | 191.45 | +0.08 |
+| `cont2d` | 3.96 | 3.10 | **21.7%** | 186.22 | 189.61 | +3.39 |
+| `bivariate` | 7.10 | 3.95 | **44.4%** | 205.77 | 208.77 | +3.00 |
 
-> Python and Rust have
-> tiny numerical differences (around 10⁻¹⁵) because they add the same numbers in a
-> slightly different order. Usually this is invisible and the fields come out
-> identical. In the **categorical 3-D** case it can matter: sometimes two candidate
-> patterns are *exactly* tied, and that last-bit difference makes Python pick one
-> and Rust pick another — an **equally valid** alternative. So when you compare
-> **pure Python vs Rust**, the final fields can differ at a **small, bounded set of
-> cells** (a few percent, not the whole field). This is **not a bug** — both are
-> valid realisations honouring the same training image and conditioning. It does
-> mean **pure Python and Rust won't always produce byte-identical fields**. But
-> **running in Rust is fully reproducible**: the same seed gives the same field
-> every time, on any number of threads. And once we move fully to Rust, this
-> Python-vs-Rust difference is moot — Rust becomes the reference and is
-> self-consistent. (The "pick a different node" effect is **categorical-only**; for
-> continuous L1/L2/Lp the fields are identical, and for variation it's the same
-> node with a value off by ~10⁻¹⁵.)
+`tracemalloc` measures allocations visible to Python. On that measure, the Rust
+backend lowered the peak by **15.8% to 44.4%**, with the largest reduction in
+the bivariate case. This replaces the earlier unsupported headline with the stored
+measurements.
 
-The rest of this section explains the above in detail.
+Peak RSS is the operating system's high-water mark for the complete process,
+including the Python interpreter, imported libraries, NumPy, and allocations
+owned by the Rust extension. RSS did **not** decrease in this run: it was nearly
+identical for `cat2d` and 3.00-3.39 MiB higher for Rust in the other two cases.
+The two measurements answer different questions and should not be added or used
+interchangeably.
 
-"Parity" asks a simple question: **do Python and Rust give the same answer?**
-There are three things to keep separate:
+The Python and Rust field hashes matched within every measured case, so the
+memory comparison used equivalent outputs. Each table entry is one isolated
+fixed-seed measurement, not a distribution over repeated runs; repeat the
+campaign before attaching uncertainty bounds or generalizing small RSS
+differences to other machines.
 
-1. **Bitwise** — every number identical, down to the last bit (the two fields are
-   byte-for-byte equal).
-2. **Numerically-equivalent** — the same answer for all practical purposes, but
-   *not* byte-for-byte: numbers differ only by tiny floating-point rounding
-   (~10⁻¹⁵), or a few cells pick an equally-valid alternative.
-3. **Reproducible** — the same code + seed always gives the same result.
+## 4. Parity and reproducibility
 
-What we observed:
+Three different properties must be kept separate:
 
-| Case | Class |
-|---|---|
-| cont2d, cat2d, bivariate | **bitwise** — identical to the last bit |
-| fold3d (3-D categorical) | **numerically-equivalent** — a few cells differ (explained below) |
-| variation (earlier campaigns) | **numerically-equivalent** — values differ by ~10⁻¹⁵ |
+1. **Bitwise parity**: Python and Rust fields have the same stored hash.
+2. **Cross-backend numerical or scientific agreement**: differences have been measured and shown to be within an explicit criterion.
+3. **Reproducibility**: the same implementation, configuration, and seed produces the same field.
 
-### Where the tiny difference comes from
+### What the current harness establishes
 
-Python and Rust add up the **same numbers**, but in a **different order**:
-
-- **Python** uses **NumPy → BLAS** (BLAS = "Basic Linear Algebra Subprograms", the
-  fast math library NumPy calls under the hood for sums and dot products). It adds
-  the numbers in a **chunked, blocked order** for speed.
-- **Rust** adds them **one at a time, left to right** (a "sequential fold" — just
-  a running total over the list).
-
-Floating-point addition is **not perfectly associative**: adding the same numbers
-in a different order can change the very **last bit** (~5×10⁻¹⁶). It's a rounding
-artifact, **not a different algorithm** — substituting NumPy's summation into the
-Rust run reproduces Python *exactly*, so the summation order is the only cause.
-
-**A concrete example (three numbers).** Take `0.1`, `0.2`, `0.3`. Added
-left-to-right (Rust's way):
-
-```
-(0.1 + 0.2) + 0.3  →  0.30000000000000004 + 0.3  →  0.6000000000000001
-```
-
-Grouped differently (closer to a blocked/pairwise sum):
-
-```
-0.1 + (0.2 + 0.3)  →  0.1 + 0.5  →  0.6
-```
-
-Same three numbers, two orders, two different results (`0.6000000000000001` vs
-`0.6`) — because `0.1 + 0.2` already rounds *up* to `0.30000000000000004`, while
-`0.2 + 0.3` happens to round to *exactly* `0.5`. A neighbourhood distance is just
-a longer version of this sum, so Python's BLAS-blocked order and Rust's
-left-to-right order can land on values that differ by ~10⁻¹⁵. **The same tiny
-difference happens for every metric; it only ever *changes a result* when two
-candidates are exactly tied — and only categorical distances tie.**
-
-### What that tiny difference actually does (per metric)
-
-The rounding happens for **every** metric, but its *effect* differs — and **only
-categorical ever picks a different match**:
-
-| Metric | What happens | Result |
+| Check | Stored result | Safe interpretation |
 |---|---|---|
-| **L1 / L2 / Lp** | Distances are real numbers → two candidates essentially never tie → the **same** match is chosen → the copied value is identical | **bitwise** |
-| **variation** | The **same** match is chosen when compared pure Python and Rust back-end, but the copied value is an *average* (a mean-shift) that rounds slightly differently → off by ~10⁻¹⁵ (invisible), on many cells | numerically-equivalent (Same node, slightly different value )|
-| **categorical** | Distances are *quantized*, so two candidates can be **exactly** tied → the last bit picks a **different** match → one cell gets another, equally-valid category | numerically-equivalent |
+| Python vs Rust: `cat2d`, `cont2d`, `bivariate` | hashes match | bitwise parity for tested seeds |
+| Python vs Rust: `fold3d` | hashes differ | non-bitwise; size and effect of the difference are not quantified by the harness |
+| Python vs Rust: `fold3d_native` | Python skipped | not compared |
+| Rust across tested thread counts | hashes match per seed | thread-count-exact for the stored output of each configuration |
 
-**Why only categorical ties — "real-valued" vs "quantized".** The difference is
-whether the distance can land on a *smooth* scale or only on *discrete steps*:
+### Why a Python/Rust candidate choice can differ
 
-- **L1 / L2 / Lp are real-valued.** They're built from continuous measurements
-  (porosity, amplitude, …), so the distance is a continuous number with many
-  decimals (`0.4837291…`). With a virtually infinite range of possible values,
-  two different candidates essentially **never** land on the exact same distance →
-  **no ties** → the tiny rounding can't change *which* one is smallest → same
-  winner in Python and Rust.
-- **Categorical is quantized.** It's built from labels (facies 0/1/2), where each
-  neighbour is just **match = 0** or **mismatch = 1**. The distance is the sum of
-  the weights at the mismatching positions, so it can only take a small, discrete
-  set of values — it comes in **steps** ("quantized"). Many candidates then hit
-  the **exact same** distance → genuine ties → the last-bit rounding decides the
-  tie differently → a **different, equally-valid** match.
+For the unmasked categorical path used by the Python backend,
+[`vec_categorical_dist`](https://github.com/jeilealr/GSTools/blob/feature/mps-direct-sampling/src/gstools/mps/distance.py) computes all candidate distances with `np.dot` over a
+candidate-by-neighbour mismatch matrix. In GSTools-Core, the corresponding Rust
+code in [`mps.rs`](https://github.com/jeilealr/GSTools-Core/blob/ds-rust-backend/src/mps.rs) accumulates each candidate distance with a sequential `fold` over neighbours.
+The Rayon path in [`mps_engine.rs`](https://github.com/jeilealr/GSTools-Core/blob/ds-rust-backend/src/mps_engine.rs) parallelizes candidate rows while keeping each candidate's
+neighbour reduction sequential and preserving candidate order.
+
+Both scan paths keep the first candidate when the **computed** distances tie:
+Python uses block `argmin` plus a strict `<` update, and the Rust scan also
+updates its running best only when `d < best_d`.
+
+Floating-point addition is not associative. A vectorized or BLAS reduction may
+group additions differently from the Rust fold, so the final bit can differ.
+That matters when two exact distances are tied or when their true separation is
+small enough to be comparable with the numerical error. It is therefore too
+strong to say that a change can occur only at an exact mathematical tie.
+Categorical distances are especially tie-prone because they sum a discrete set
+of mismatch weights, but continuous candidates can also be near-tied in
+principle.
+
+### Concrete reversal in an actual DirectSampling run
+
+`real_run_tie_demo/` runs the public GSTools `DirectSampling` API with the same
+training image, parameters, and seed on the Python and Rust backends. It then
+replays the Python field while evaluating each shared data event with both the
+production NumPy calculation and the compiled GSTools-Core categorical kernel.
+The replay always writes the Python result, so it can isolate the first
+output-changing choice before later differences cascade.
+
+The reference configuration uses a synthetic three-facies TI of shape
+`28x28x24`, an SG of shape `12x12x10` (1,440 nodes), 12 neighbours,
+`max_radius=4`, `scan_fraction=0.05`, DSBC, and seed `20260811`. The first
+path-order field difference occurs at path index 148, simulation node
+`(11, 1, 4)`, while all earlier path nodes are identical.
+
+Candidate B is encountered first at scan offset 3 and Candidate A later at
+offset 142. Each mismatches 6 of the same 12 equally weighted neighbours. The
+two candidates therefore select the same multiset of stored `f64` weights, and
+their exact sums over those stored numbers are tied.
+
+| Backend calculation | score(A) | score(B) | `A < B` | Selected value |
+|---|---:|---:|:---:|---:|
+| Python `numpy.dot` | `0.49999999999999994` | `0.50000000000000000` | `True` | A: category 1 |
+| Rust sequential `f64` fold | `0.49999999999999994` | `0.49999999999999994` | `False` | B: category 0 |
+
+Python computes A one ULP below B, so the strict comparison replaces the
+earlier B with A. Rust computes a tie, so the same strict comparison is false
+and B remains selected. Both backends follow the same rule; the reduction order
+changes the computed comparison at an exactly tied objective.
+
+The complete fields differ at 54 of 1,440 cells (3.75%) after subsequent data
+events inherit the first alternative. The script also verifies that its replay
+is bit-identical to the Python field, Rust is bit-identical at one and two
+threads, and a continuous L2 control is bit-identical for this configuration.
 
 
-### How a tie gets broken — and why the two engines can disagree
+## 5. Reproduction
 
-Both engines pick a match **exactly the same way**. Scanning candidates in the
-(seed-fixed) order, each keeps a **running best** — the smallest distance seen so
-far — and replaces it only when a new candidate is **strictly smaller**:
-
-> *Is this candidate's distance strictly smaller than the best so far? If yes, it
-> becomes the new best; if not, keep the current best.*
-
-Same rule, same scan order, in Python and Rust. One consequence of *strictly*
-smaller: on an exact tie the **first** candidate seen keeps the win — identically
-in both engines. If the computed distances were bit-for-bit equal, Python and
-Rust would always agree.
-
-The disagreement appears **only** when the ~10⁻¹⁵ rounding makes two *truly
-equal* distances come out unequal — and in **opposite directions**. Suppose the
-scan sees candidate A first, then B, both truly `0.3`:
-
-| Engine | computes A | computes B | visiting B: is B < A? | winner |
-|---|---|---|:--:|:--:|
-| **Python** | `0.2999999999999998` | `0.3000000000000001` | No | **A** |
-| **Rust** | `0.3000000000000001` | `0.2999999999999998` | Yes → B replaces A | **B** |
-
-Same rule, same order, same true distances — but Python happened to round A lower
-and Rust rounded B lower (a byproduct of blocked-vs-sequential summation, *not*
-any tie-break policy). The identical comparison fires **No** in one engine and
-**Yes** in the other, so a different — but equally valid, exactly-tied — TI cell
-is copied. **There is no algorithm choosing A or B; floating-point addition does,
-and its direction is deterministic but data-dependent** (each engine always
-reproduces its own choice, which is why each is fully reproducible).
-
-So the "pick a different node" effect is **categorical-only**. It shows up in
-**3-D** because 3-D neighbourhoods are dense (many cells sit at the same distance
-from a node), so exact ties are common; in **2-D** they're rare, which is why 2-D
-categorical (cat2d) stays **bitwise**.
-
----
-
-## 5. Conclusions
-
-- The Rust engine gives a solid **single-thread speedup (1.5–16.5×)** and large
-  **memory savings (~60–70 %)** over pure Python, with identical or numerically-
-  equivalent results.
-- **Parallelism is the big win at scale**: near-linear scaling (**9× on 10
-  threads, 90 % efficiency**) on the realistic 197k-node 3-D example — a ~4-hour
-  run in ~26 minutes — with room to scale further on the 112-core HPC.
-- **Reproducibility is exact** across thread counts; Python↔Rust differences are
-  understood, bounded and expected (categorical near-tie / float tolerance).
-- **Small grids mislead**: they have short, noisy runtimes and poor apparent
-  scaling; realistic grids scale cleanly. Use larger domains and report per-seed
-  variability.
-
-**Suggested next steps:** sweep higher thread counts on the HPC (16, 32, 64) to
-find where scaling saturates; run a couple more seeds at native scale to bound
-the variability; and, if a strict Python↔Rust match is ever required for
-categorical, decide the tie-break policy explicitly (otherwise treat as
-numerically-equivalent).
-
----
-
-## 6. How to reproduce
-
-Assuming `gstools` (with the MPS module) and `gstools_core` are already
-installed in the active environment (see `README.md`):
+Assuming the matching GSTools and GSTools-Core commits are installed:
 
 ```bash
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 
-# Experiment 1 — Python vs Rust + scaling (feasible domains):
+# Python vs Rust plus thread scaling
 python scripts/benchmark_scaling.py --full \
-    --cases cat2d,cont2d,bivariate,fold3d --seeds 3 --reps 3
+  --cases cat2d,cont2d,bivariate,fold3d --seeds 3 --reps 3
 
-# Experiment 2 — native-scale 3-D thread scaling (Rust-only, HPC recommended):
+# Native-scale Rust-only scaling
 python scripts/benchmark_scaling.py --full --cases fold3d_native \
-    --seeds 1 --reps 1 --threads 1,2,4,8,10 --scan 0.15
+  --seeds 1 --reps 1 --threads 1,2,4,8,10 --scan 0.15
 
-# Peak-memory: Python-serial vs Rust, tracemalloc + RSS, isolated processes:
+# Isolated memory measurements
 python scripts/benchmark_scaling.py --measure-memory --full \
-    --cases cat2d,cont2d,bivariate
+  --cases cat2d,cont2d,bivariate
 
-# Re-generate a report from an existing results folder (no re-runs):
+# Rebuild a generated report from existing results
 python scripts/benchmark_scaling.py --report-only results/<folder>
 ```
 
-Each run writes a timestamped `results/<ts>_<gstools-sha>_<core-sha>/` folder
-with `REPORT.md`, `records.json`, `analysis.json`, `manifest.json` and `plots/`.
+Run the real end-to-end candidate-selection demo with:
 
-## 7. Caveats
+```bash
+cd real_run_tie_demo
+./run_demo.sh
+```
 
-- The two experiments are on **different machines** — do not compare their
-  absolute times directly; compare *speedup ratios* within each.
-- The native run used **`scan_fraction=0.15`** (not the example's 0.5) for
-  feasibility; scaling behaviour is not sensitive to this, but absolute runtime
-  is.
-- Peak-memory savings are measured on the **Python** side (`tracemalloc`); the
-  Rust engine's own allocations are not counted, so it is a Python-side saving,
-  not a full-process one. For the true total-process figure, measure **RSS**
-  (resident set size, the RAM the OS reports for the whole process). Both are
-  produced by `python scripts/benchmark_scaling.py --measure-memory` (it runs
-  each case's Python-serial and Rust simulation in isolated child processes and
-  records `tracemalloc` peak and process peak RSS side by side).
+## 6. Conclusions
+
+- The Rust backend provides a large implementation speedup before parallelism and strong scaling on the realistic 3-D workload.
+- The tested Rust fields are stable across the measured thread counts for each seed.
+- The stored campaign demonstrates bitwise Python/Rust parity in three cases and a non-bitwise `fold3d` result.
+- Reduction-order near-ties are a credible, code-consistent explanation for categorical divergence, and the included real run causally isolates an actual winner reversal.
+- Numerical equivalence should be claimed only after the benchmark records explicit difference metrics, not from a hash mismatch alone.
+
+## Caveats
+
+- The laptop and HPC results were produced on different machines; compare speedup ratios within each experiment, not absolute runtimes between machines.
+- The native run used `scan_fraction=0.15`, not the example's 0.5, so its absolute runtime is specific to that benchmark configuration.
+- Performance, `np.dot` reduction order, and last-bit results may vary across NumPy, BLAS, CPU, compiler, and library versions.
